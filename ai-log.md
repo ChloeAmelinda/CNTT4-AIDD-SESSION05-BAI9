@@ -1,0 +1,22 @@
+# Nhật ký giao việc — Chức năng đổi phòng giữ nguyên giờ (`starter-booking-app`)
+
+## 1. Lời giao đã dùng
+
+| Lần | Lời giao (chép nguyên văn) | Agent trả về gì | Bạn kiểm thế nào |
+|---|---|---|---|
+| 1 | `1. Mục tiêu: Chia một tính năng làm hai phiên và nối bằng bản bàn giao. 2. Bối cảnh & Vấn đề: Phòng Mai sắp sửa máy chiếu, nhiều người cần chuyển lịch sang phòng khác mà giữ nguyên giờ. starter-booking-app mới chỉ đổi được giờ. 3. Quy tắc nghiệp vụ: Đổi phòng không sửa dòng cũ: đánh dấu hủy và tạo lịch mới. Phòng đích đã có người trong giờ đó thì báo lỗi, lịch cũ giữ nguyên. 4. Yêu cầu bài toán: Hội thoại 1: tự đề xuất giao diện, chỉ dựng giao diện, chưa lưu. Cùng agent viết docs/handoff.md, trong đó có quy tắc ở mục 3; mục "đã xong" phải ghi đã thử gì. Hội thoại 2: chỉ giao đọc bản bàn giao rồi làm tiếp. Kiểm trường hợp thành công và trường hợp trùng, kèm dữ liệu. làm cho tôi` | Đọc `starter-booking-app`, đề xuất thiết kế giao diện **Đổi phòng** đồng nhất với thẻ lịch hiện có (nút `Đổi phòng`, form inline lọc bỏ phòng hiện tại, giữ nguyên khung giờ, chưa lưu DB) và đề xuất khung `docs/handoff.md` đủ 6 mục, chờ xác nhận trước khi sửa file. | Đối chiếu với `src/MyBookings.jsx` và `server/index.js` thấy đề xuất phù hợp với cấu trúc sẵn có (đặc biệt chỉ dựng UI chưa lưu ở Hội thoại 1). |
+| 2 | `BẮT ĐẦU` *(Hội thoại 1)* | Cài phụ thuộc (`npm.cmd ci`), dựng giao diện Đổi phòng (chưa lưu) trong `src/MyBookings.jsx` và `src/styles.css`, chạy `npm.cmd run build` thành công (`1.17s`), kiểm tra `npm.cmd run show:bookings` giữ nguyên 3 dòng mẫu, và tạo `starter-booking-app/docs/handoff.md` đủ 6 mục (có ghi rõ những gì đã thử và giới hạn chưa kết nối được Chrome DevTools). | Đọc lại `src/MyBookings.jsx` và `docs/handoff.md` xác nhận đủ 2 quy tắc nghiệp vụ mục 3, có mục "Đã xong" ghi rõ đã thử gì, và chưa sửa `server/index.js`. |
+| 3 | *(Hội thoại 2 — phiên độc lập, chỉ giao đọc bản bàn giao)* `Đọc starter-booking-app/docs/handoff.md rồi làm tiếp phần còn lại và kiểm chứng đầy đủ theo bản bàn giao.` | Phiên độc lập đọc `docs/handoff.md`, thêm endpoint `PATCH /api/bookings/:id/room` vào `server/index.js` (validate `400`/`404`/`409`, bọc `BEGIN`/`COMMIT`/`ROLLBACK` hủy mềm dòng cũ bằng `cancelled_at` và `INSERT` dòng mới), nối `saveRoomChange` trong `src/MyBookings.jsx` gọi API và thay thế state theo `result.booking` mới, gỡ `TODO` và `roomNotice`, rồi chạy kiểm chứng cả 2 kịch bản (thành công + trùng phòng đích) cùng các case biên `400`/`404` và `npm.cmd run build`. | Kiểm tra trực tiếp mã nguồn `server/index.js` (dòng 113–166) và `src/MyBookings.jsx` (dòng 120–149), chạy lại độc lập `npm.cmd run build` (`1.24s`, 0 lỗi), gọi `GET /api/bookings?owner=Nam` (chỉ còn `id=1, 4`), gọi `PATCH /api/bookings/1/room` với phòng đích trùng giờ (trả `HTTP 409`) và chạy `npm.cmd run show:bookings` xác nhận dữ liệu đúng như báo cáo. |
+
+## 2. Một chỗ agent làm lệch hoặc làm thiếu
+
+- **Lệch / thiếu gì:**
+  1. **Thiếu sót ở lần nộp đầu tiên:** Sau khi kết thúc Hội thoại 1, repo mới chỉ có phần giao diện chưa lưu (`saveRoomChange` còn `TODO`), chưa chạy Hội thoại 2 để làm `PATCH /api/bookings/:id/room`, đồng thời chưa có `ai-log.md` và báo cáo bằng chứng dữ liệu trước–sau kèm giải thích.
+  2. **Giới hạn kỹ thuật khi kiểm thử trên máy Windows:** PowerShell mặc định chặn `npm.ps1` (`ExecutionPolicy`), và công cụ kiểm thử trình duyệt tự động không kết nối được Chrome do chưa bật remote debugging (`DevToolsActivePort` không tồn tại).
+- **Phát hiện bằng cách nào:**
+  1. Phát hiện qua rà soát bài nộp / phản hồi chấm bài: `saveRoomChange` chưa gọi API và backend chưa có `PATCH /api/bookings/:id/room`, thiếu `ai-log.md` và bằng chứng trước–sau.
+  2. Phát hiện trực tiếp từ lỗi `PSSecurityException` khi chạy `npm` trên PowerShell và thông báo `ENOENT DevToolsActivePort` từ subagent trình duyệt.
+- **Đã xử lý và kiểm lại ra sao:**
+  1. Khởi chạy phiên **Hội thoại 2 độc lập** chỉ giao đọc `starter-booking-app/docs/handoff.md` để triển khai đầy đủ `PATCH /api/bookings/:id/room` và nối `saveRoomChange`, sau đó tự kiểm tra độc lập cả code, `npm.cmd run build`, API và dữ liệu SQLite qua `npm.cmd run show:bookings`.
+  2. Dùng `npm.cmd` thay cho `npm` trên PowerShell; kiểm chứng toàn bộ luồng đổi phòng qua HTTP (cả proxy Vite `5190` và API `5191`) kết hợp kiểm tra bảng `bookings` trước–sau (chi tiết đầy đủ trong `docs/verification.md`), và ghi trung thực giới hạn Chrome DevTools thay vì khẳng định đã click tự động trên trình duyệt.
+

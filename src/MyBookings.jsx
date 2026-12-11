@@ -28,7 +28,6 @@ export default function MyBookings({onBookRoom}) {
   const [savingRoomId, setSavingRoomId] = useState(null);
   const [targetRoomId, setTargetRoomId] = useState('');
   const [roomError, setRoomError] = useState('');
-  const [roomNotice, setRoomNotice] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -91,7 +90,6 @@ export default function MyBookings({onBookRoom}) {
     setConfirmingId(null);
     setChangingRoomId(null);
     setRoomError('');
-    setRoomNotice('');
     setEditingId(booking.id);
     setEditStartTime(booking.startTime);
     setEditEndTime(booking.endTime);
@@ -111,31 +109,43 @@ export default function MyBookings({onBookRoom}) {
     setChangingRoomId(booking.id);
     setTargetRoomId(firstAlternative ? String(firstAlternative.id) : '');
     setRoomError('');
-    setRoomNotice('');
   };
 
   const cancelChangingRoom = () => {
     setChangingRoomId(null);
     setTargetRoomId('');
     setRoomError('');
-    setRoomNotice('');
   };
 
   const saveRoomChange = async (event, booking) => {
     event.preventDefault();
     setRoomError('');
-    setRoomNotice('');
     if (!targetRoomId || Number(targetRoomId) === booking.roomId) {
       setRoomError('Vui lòng chọn một phòng khác phòng hiện tại.');
       return;
     }
-    const selectedRoom = rooms.find((room) => room.id === Number(targetRoomId));
-    // TODO (Hội thoại 2): Gọi PATCH /api/bookings/${booking.id}/room với { roomId: Number(targetRoomId) },
-    // xử lý lỗi (409 trùng phòng, 400, 404) bằng setRoomError, và cập nhật bookings theo result.booking mới.
-    setSavingRoomId(null);
-    setRoomNotice(
-      `Giao diện đổi phòng đã sẵn sàng (chưa kết nối lưu). Phòng đã chọn: ${selectedRoom ? selectedRoom.name : targetRoomId}.`,
-    );
+    setSavingRoomId(booking.id);
+    try {
+      const response = await fetch(`/api/bookings/${booking.id}/room`, {
+        method: 'PATCH',
+        headers: {'content-type': 'application/json'},
+        body: JSON.stringify({roomId: Number(targetRoomId)}),
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(result.error || 'Không thể đổi phòng');
+      }
+      setBookings((prev) =>
+        prev
+          .map((item) => (item.id === booking.id ? result.booking : item))
+          .sort((a, b) => a.date.localeCompare(b.date) || a.startTime.localeCompare(b.startTime)),
+      );
+      cancelChangingRoom();
+    } catch (err) {
+      setRoomError(err.message);
+    } finally {
+      setSavingRoomId(null);
+    }
   };
 
   const saveTimeChange = async (event, id) => {
@@ -251,7 +261,6 @@ export default function MyBookings({onBookRoom}) {
                               setEditError('');
                               setChangingRoomId(null);
                               setRoomError('');
-                              setRoomNotice('');
                               setConfirmingId(booking.id);
                             }}
                           >
@@ -278,10 +287,10 @@ export default function MyBookings({onBookRoom}) {
                           Chuyển sang phòng
                           <select
                             value={targetRoomId}
+                            disabled={savingRoomId === booking.id}
                             onChange={(event) => {
                               setTargetRoomId(event.target.value);
                               setRoomError('');
-                              setRoomNotice('');
                             }}
                           >
                             {availableRooms.map((room) => (
@@ -294,7 +303,6 @@ export default function MyBookings({onBookRoom}) {
                       </div>
                     )}
                     {roomError && <p className="booking-edit-error">{roomError}</p>}
-                    {roomNotice && <p className="booking-edit-notice">{roomNotice}</p>}
                     <div className="booking-edit-actions">
                       <button
                         type="submit"

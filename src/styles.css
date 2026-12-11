@@ -186,16 +186,6 @@ select {
   margin: 8px 0 0;
 }
 
-.booking-edit-notice {
-  margin: 8px 0 0;
-  padding: 8px 10px;
-  border-radius: 6px;
-  background: #e8f5ee;
-  border: 1px solid #b7e0c7;
-  color: #0f5132;
-  font-size: 0.9rem;
-}
-
 .booking-edit-actions {
   display: flex;
   gap: 8px;
